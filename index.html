@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10251d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Punch Clock">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Punch Clock</title>
+<style>
+:root{color-scheme:light;--ink:#14251e;--muted:#66756d;--line:#dce5df;--bg:#f3f6f3;--green:#176b45;--red:#a33c37;--card:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:620px;margin:auto;padding:calc(18px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+h1{font-size:22px;margin:0;letter-spacing:-.5px}.sub{color:var(--muted);font-size:13px;margin-top:4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin:12px 0;box-shadow:0 2px 8px #14251e08}
+.clock{text-align:center;padding:22px 16px}.time{font-size:42px;font-weight:750;letter-spacing:-1.5px;font-variant-numeric:tabular-nums}.date{color:var(--muted);margin-top:5px}
+.status{display:inline-block;margin-top:14px;border-radius:30px;padding:7px 12px;font-size:13px;font-weight:650;background:#edf2ee;color:#526158}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}
+button{font:inherit;border:0;border-radius:13px;padding:15px 12px;font-weight:700;cursor:pointer}
+button:disabled{opacity:.38;cursor:not-allowed}.in{background:var(--green);color:white}.out{background:var(--red);color:white}
+.secondary{background:#edf2ee;color:var(--ink);border:1px solid var(--line);padding:10px 12px;font-size:14px}
+.section-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h2{font-size:17px;margin:0}.muted{color:var(--muted)}.summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.stat{background:#f4f7f4;border-radius:12px;padding:12px}.stat strong{display:block;font-size:21px;margin-top:4px;font-variant-numeric:tabular-nums}.stat span{font-size:12px;color:var(--muted)}
+.entry{display:grid;grid-template-columns:1fr auto;gap:8px;padding:13px 0;border-bottom:1px solid var(--line)}.entry:last-child{border:0;padding-bottom:0}
+.entrydate{font-weight:700}.entrymeta{font-size:13px;color:var(--muted);margin-top:5px;line-height:1.5}.entryhours{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}.entry button{margin-top:7px;padding:7px 10px;font-size:12px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+.empty{text-align:center;color:var(--muted);padding:22px 4px;font-size:14px}
+label{display:block;font-size:13px;font-weight:650;margin:12px 0 6px}
+input{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:white;color:var(--ink)}
+.modal{position:fixed;inset:0;background:#07150fc0;display:none;align-items:flex-end;justify-content:center;padding:12px;z-index:5}.modal.show{display:flex}
+.sheet{width:100%;max-width:560px;background:white;border-radius:20px;padding:20px;max-height:90vh;overflow:auto}.sheet h2{margin-bottom:8px}
+.sheet-actions{display:flex;gap:8px;margin-top:18px}.sheet-actions button{flex:1}
+.notice{font-size:12px;color:var(--muted);line-height:1.5;margin-top:12px}
+footer{font-size:12px;color:var(--muted);text-align:center;padding:12px}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>Punch Clock</h1><div class="sub">Your personal time record</div></div><button class="secondary" id="exportTop">Export CSV</button></header>
+<section class="card clock">
+<div class="time" id="liveTime">--:--:--</div><div class="date" id="todayDate"></div>
+<div class="status" id="status">Not clocked in</div>
+<div class="actions">
+<button class="in" id="clockIn">Clock in</button>
+<button class="out" id="clockOut" disabled>Clock out</button>
+</div>
+<div class="notice" id="activeInfo"></div>
+</section>
+<section class="card">
+<div class="section-head"><h2>Summary</h2><span class="muted" id="monthLabel"></span></div>
+<div class="summary">
+<div class="stat"><span>Days recorded this month</span><strong id="daysCount">0</strong></div>
+<div class="stat"><span>Hours completed this month</span><strong id="hoursCount">0.00</strong></div>
+</div>
+</section>
+<section class="card">
+<div class="section-head"><h2>Time records</h2><button class="secondary" id="exportBtn">Export CSV</button></div>
+<div class="tools"><button class="secondary" id="backupBtn">Backup data</button><button class="secondary" id="restoreBtn">Restore backup</button><input id="restoreFile" type="file" accept="application/json,.json" hidden></div>
+<div id="records"></div>
+<div class="notice">Records stay on this device until you clear browser data or remove the app. They are not automatically uploaded. Export a backup regularly, especially before changing or replacing your iPhone.</div>
+</section>
+<footer>Times are recorded using your iPhone's local date, time and time zone.</footer>
+</main>
+<div class="modal" id="modal">
+<div class="sheet">
+<h2>Edit time record</h2><div class="muted" id="editDateLabel"></div>
+<label for="editIn">Clock-in date and time</label><input id="editIn" type="datetime-local">
+<label for="editOut">Clock-out date and time (leave blank if still working)</label><input id="editOut" type="datetime-local">
+<div class="sheet-actions"><button class="secondary" id="cancelEdit">Cancel</button><button class="in" id="saveEdit">Save changes</button></div>
+<div class="notice">Editing changes the saved times on this device. Export a CSV after making corrections if you need an updated copy.</div>
+</div></div>
+<script>
+const KEY='punch-clock-records-v1';
+let records=load(), editId=null;
+function load(){try{const x=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(x)?x:[]}catch(e){return []}}
+function persist(){localStorage.setItem(KEY,JSON.stringify(records));render()}
+function id(){return (crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random())}
+function pad(n){return String(n).padStart(2,'0')}
+function localInput(ms){const d=new Date(ms);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`}
+function fmt(ms,opts={hour:'2-digit',minute:'2-digit'}){return new Intl.DateTimeFormat(undefined,opts).format(new Date(ms))}
+function dateFmt(ms){return new Intl.DateTimeFormat(undefined,{weekday:'short',year:'numeric',month:'short',day:'numeric'}).format(new Date(ms))}
+function duration(a,b){if(!b)return '—';let mins=Math.max(0,Math.round((b-a)/60000));return `${Math.floor(mins/60)}h ${pad(mins%60)}m`}
+function active(){return records.find(r=>r.out===null)||null}
+function render(){
+ const now=Date.now(), a=active();
+ document.getElementById('liveTime').textContent=fmt(now,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+ document.getElementById('todayDate').textContent=dateFmt(now);
+ document.getElementById('status').textContent=a?'Currently clocked in':'Not clocked in';
+ document.getElementById('status').style.background=a?'#e6f3eb':'#edf2ee';
+ document.getElementById('status').style.color=a?'#176b45':'#526158';
+ document.getElementById('clockIn').disabled=!!a;document.getElementById('clockOut').disabled=!a;
+ document.getElementById('activeInfo').textContent=a?`Clocked in at ${fmt(a.in)} · ${dateFmt(a.in)}`:'Tap Clock in when your workday begins.';
+ const d=new Date();document.getElementById('monthLabel').textContent=d.toLocaleDateString(undefined,{month:'long',year:'numeric'});
+ const month=records.filter(r=>{const x=new Date(r.in);return x.getFullYear()===d.getFullYear()&&x.getMonth()===d.getMonth()});
+ document.getElementById('daysCount').textContent=new Set(month.map(r=>new Date(r.in).toDateString())).size;
+ const mins=month.reduce((s,r)=>s+(r.out?Math.max(0,r.out-r.in):0),0)/60000;
+ document.getElementById('hoursCount').textContent=(mins/60).toFixed(2);
+ const list=document.getElementById('records');list.innerHTML='';
+ const sorted=[...records].sort((x,y)=>y.in-x.in);
+ if(!sorted.length){list.innerHTML='<div class="empty">No punches yet. Your first record will appear here.</div>';return}
+ sorted.forEach(r=>{
+  const el=document.createElement('div');el.className='entry';
+  const left=document.createElement('div');
+  const dt=document.createElement('div');dt.className='entrydate';dt.textContent=dateFmt(r.in);
+  const meta=document.createElement('div');meta.className='entrymeta';meta.textContent=`In: ${fmt(r.in)}  ·  Out: ${r.out?fmt(r.out):'Not clocked out'}`;
+  left.append(dt,meta);
+  const right=document.createElement('div');right.innerHTML=`<div class="entryhours">${r.out?duration(r.in,r.out):'In progress'}</div>`;
+  const b=document.createElement('button');b.className='secondary';b.textContent='Edit';b.addEventListener('click',()=>openEdit(r.id));right.append(b);
+  el.append(left,right);list.append(el);
+ });
+}
+function clockIn(){if(active())return;records.push({id:id(),in:Date.now(),out:null});persist()}
+function clockOut(){const a=active();if(!a)return;a.out=Date.now();persist()}
+document.getElementById('clockIn').onclick=clockIn;document.getElementById('clockOut').onclick=clockOut;
+function csv(){
+ const rows=[['Date','Clock in','Clock out','Hours worked','Time zone']];
+ [...records].sort((a,b)=>a.in-b.in).forEach(r=>{
+  const d=new Date(r.in), mins=r.out?Math.max(0,Math.round((r.out-r.in)/60000)):null;
+  rows.push([d.toLocaleDateString(),d.toLocaleTimeString(),r.out?new Date(r.out).toLocaleTimeString():'',mins===null?'':(mins/60).toFixed(2),Intl.DateTimeFormat().resolvedOptions().timeZone]);
+ });
+ const quote=v=>'"'+String(v).replace(/"/g,'""')+'"';
+ const content='\ufeff'+rows.map(row=>row.map(quote).join(',')).join('\r\n');
+ const blob=new Blob([content],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);
+ const link=document.createElement('a');link.href=url;link.download=`punch-clock-${new Date().toISOString().slice(0,10)}.csv`;document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
+}
+document.getElementById('exportTop').onclick=csv;document.getElementById('exportBtn').onclick=csv;
+function openEdit(rid){const r=records.find(x=>x.id===rid);if(!r)return;editId=rid;document.getElementById('editDateLabel').textContent=dateFmt(r.in);document.getElementById('editIn').value=localInput(r.in);document.getElementById('editOut').value=r.out?localInput(r.out):'';document.getElementById('modal').classList.add('show')}
+function closeEdit(){document.getElementById('modal').classList.remove('show');editId=null}
+document.getElementById('cancelEdit').onclick=closeEdit;
+document.getElementById('saveEdit').onclick=()=>{
+ const r=records.find(x=>x.id===editId);if(!r)return;
+ const start=new Date(document.getElementById('editIn').value).getTime(), outVal=document.getElementById('editOut').value, end=outVal?new Date(outVal).getTime():null;
+ if(!Number.isFinite(start)|| (end!==null&&(!Number.isFinite(end)||end<start))){alert('Please enter valid times. Clock-out must be after clock-in.');return}
+ if(end===null&&records.some(x=>x.id!==r.id&&x.out===null)){alert('There can only be one open shift at a time.');return}
+ r.in=start;r.out=end;persist();closeEdit();
+};
+document.getElementById('backupBtn').onclick=()=>{
+ const blob=new Blob([JSON.stringify({format:'punch-clock-backup-v1',records},null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`punch-clock-backup-${new Date().toISOString().slice(0,10)}.json`;document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);
+};
+document.getElementById('restoreBtn').onclick=()=>document.getElementById('restoreFile').click();
+document.getElementById('restoreFile').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{const data=JSON.parse(await f.text());if(data.format!=='punch-clock-backup-v1'||!Array.isArray(data.records))throw Error();
+ if(!confirm('Replace the records on this device with this backup?'))return;
+ records=data.records;persist();alert('Backup restored.');
+ }catch(err){alert('That backup file could not be read.')}
+ e.target.value='';
+};
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+render();setInterval(()=>{const now=Date.now();document.getElementById('liveTime').textContent=fmt(now,{hour:'2-digit',minute:'2-digit',second:'2-digit'})},1000);
+</script>
+</body></html>
